@@ -21,7 +21,7 @@ struct cfg{
 };
 
 void set_cgroup(pid_t pid,const char *mem){
-    char dir[256],path[256],buf[64];
+    char dir[256],path[512],buf[64];
     snprintf(dir,sizeof(dir),"/sys/fs/cgroup/nbox_%d",pid);
     if(mkdir(dir,0755)<0&&errno!=EEXIST){
         perror("cgroup mkdir");
@@ -31,7 +31,7 @@ void set_cgroup(pid_t pid,const char *mem){
         snprintf(path,sizeof(path),"%s/memory.max",dir);
         int fd=open(path,O_WRONLY);
         if(fd>=0){
-            write(fd,mem,strlen(mem));
+            if(write(fd,mem,strlen(mem))<0)perror("write memory.max");
             close(fd);
         }
     }
@@ -39,7 +39,7 @@ void set_cgroup(pid_t pid,const char *mem){
     int fd=open(path,O_WRONLY);
     if(fd>=0){
         int n=snprintf(buf,sizeof(buf),"%d",pid);
-        write(fd,buf,n);
+        if(write(fd,buf,n)<0)perror("write cgroup.procs");
         close(fd);
     }
 }
@@ -52,14 +52,17 @@ void clean_cgroup(pid_t pid){
 
 int child_fn(void *arg){
     struct cfg *c=(struct cfg*)arg;
+
     if(sethostname(c->host,strlen(c->host))<0){
         perror("sethostname");
         return 1;
     }
+
     if(mount(NULL,"/",NULL,MS_REC|MS_PRIVATE,NULL)<0){
         perror("mount private");
         return 1;
     }
+
     if(chroot(c->rootfs)<0){
         perror("chroot");
         return 1;
@@ -68,6 +71,7 @@ int child_fn(void *arg){
         perror("chdir");
         return 1;
     }
+
     mkdir("/proc",0555);
     if(mount("proc","/proc","proc",0,NULL)<0){
         perror("mount proc");
